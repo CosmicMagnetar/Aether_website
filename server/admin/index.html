@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>AETHER admin</title>
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <div id="login" class="login">
+    <form id="login-form">
+      <h1>◆ AETHER admin</h1>
+      <p>Paste the admin token from <code>.env.local</code> (ADMIN_TOKEN) or <code>.admin-token</code> in the project folder.</p>
+      <input id="token" type="password" autocomplete="off" placeholder="Admin token" required />
+      <button type="submit">Unlock</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </div>
+  <div id="app" hidden>
+    <aside>
+      <h1>◆ AETHER</h1>
+      <nav id="nav"></nav>
+      <div class="side-foot">
+        <a href="http://localhost:5173/" target="_blank" rel="noopener">Open the island ↗</a>
+        <button id="logout" type="button" class="link">Lock</button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div><h2 id="title"></h2><p id="hint"></p></div>
+        <div class="actions">
+          <input id="filter" type="search" placeholder="Filter…" />
+          <button id="add" type="button">+ Add</button>
+          <button id="save" type="button" class="primary">Save</button>
+        </div>
+      </header>
+      <p id="status" class="status"></p>
+      <div id="editor"></div>
+    </main>
+  </div>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

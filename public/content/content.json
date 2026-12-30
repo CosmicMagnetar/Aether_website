@@ -1,0 +1,291 @@
+{
+  "site": {
+    "name": "AETHER",
+    "tagline": "A guild of game makers. We build worlds together.",
+    "about": "AETHER is our college's game development club. We make games, run jams and workshops, and help each other ship. Everything you see on this island is placeholder text: replace it from the admin panel.",
+    "stats": [
+      {
+        "label": "Members",
+        "value": "40+"
+      },
+      {
+        "label": "Games shipped",
+        "value": "12"
+      },
+      {
+        "label": "Game jams",
+        "value": "6"
+      }
+    ]
+  },
+  "members": [
+    {
+      "id": "m1",
+      "name": "Sample President",
+      "role": "President",
+      "team": "Core team",
+      "bio": "Replace me in the admin panel.",
+      "avatar": "",
+      "github": "",
+      "linkedin": "",
+      "portfolio": "",
+      "years": "2024–now"
+    },
+    {
+      "id": "m2",
+      "name": "Sample Lead",
+      "role": "Art & 3D lead",
+      "team": "Core team",
+      "bio": "",
+      "avatar": "",
+      "github": "",
+      "linkedin": "",
+      "portfolio": "",
+      "years": "2025–now"
+    },
+    {
+      "id": "m3",
+      "name": "Sample Member",
+      "role": "Programmer",
+      "team": "Members",
+      "bio": "",
+      "avatar": "",
+      "github": "",
+      "linkedin": "",
+      "portfolio": "",
+      "years": "2026–now"
+    },
+    {
+      "id": "m4",
+      "name": "Sample Alumni",
+      "role": "Founding member",
+      "team": "Alumni",
+      "years": "2023–2025",
+      "bio": "",
+      "avatar": "",
+      "github": "",
+      "linkedin": "",
+      "portfolio": ""
+    }
+  ],
+  "projects": [
+    {
+      "id": "p1",
+      "title": "Sample game",
+      "year": "2026",
+      "team": "AETHER",
+      "description": "Describe a game the club built.",
+      "tags": [
+        "Unity",
+        "Game jam"
+      ],
+      "link": "",
+      "repo": "",
+      "image": ""
+    },
+    {
+      "id": "p2",
+      "title": "AETHER island",
+      "year": "2026",
+      "team": "Web team",
+      "description": "This website: a walkable Three.js island.",
+      "tags": [
+        "Three.js",
+        "Web"
+      ],
+      "link": "",
+      "repo": "",
+      "image": ""
+    }
+  ],
+  "events": [
+    {
+      "id": "e1",
+      "title": "Sample game jam",
+      "date": "2027-01-24",
+      "location": "Campus lab",
+      "description": "48 hours, one theme, teams of up to four.",
+      "link": ""
+    },
+    {
+      "id": "e2",
+      "title": "Sample workshop",
+      "date": "2026-11-15",
+      "location": "Online",
+      "description": "Intro to Blender for game props.",
+      "link": ""
+    }
+  ],
+  "history": [
+    {
+      "id": "h1",
+      "year": "2024",
+      "title": "The guild is founded",
+      "description": "Replace with how AETHER started."
+    },
+    {
+      "id": "h2",
+      "year": "2025",
+      "title": "First game jam",
+      "description": "Replace with a milestone."
+    },
+    {
+      "id": "h3",
+      "year": "2026",
+      "title": "The island opens",
+      "description": "The club website becomes a world you can walk."
+    }
+  ],
+  "achievements": [
+    {
+      "id": "a1",
+      "title": "Sample award",
+      "kind": "award",
+      "date": "2026-09-01",
+      "description": "Replace with a real win.",
+      "link": ""
+    },
+    {
+      "id": "a2",
+      "title": "Sample build",
+      "kind": "build",
+      "date": "2026-10-10",
+      "description": "Replace with something the club built.",
+      "link": ""
+    }
+  ],
+  "sponsors": [
+    {
+      "id": "s1",
+      "name": "Your sponsor here",
+      "tier": "gold",
+      "description": "Support AETHER and get your name in the village hall.",
+      "link": "",
+      "logo": ""
+    }
+  ],
+  "contact": {
+    "joinText": "Step through the portal and join the guild.",
+    "email": "",
+    "discord": "",
+    "instagram": "",
+    "youtube": "",
+    "github": "",
+    "linkedin": "",
+    "joinForm": ""
+  },
+  "villagers": [
+    {
+      "id": "v1",
+      "name": "Mira",
+      "role": "Fountain keeper",
+      "look": 4,
+      "lines": [
+        "Welcome to the village, traveller!",
+        "This fountain honours the patrons who keep AETHER's lights on.",
+        "Step up to it to see who supports us. Maybe your company could be next?"
+      ]
+    },
+    {
+      "id": "v2",
+      "name": "Old Bram",
+      "role": "Farmer",
+      "look": 0,
+      "lines": [
+        "Back in my day we made games with two buttons and a dream.",
+        "Now the young ones build whole worlds. Have you tried a game jam yet?",
+        "Forty-eight hours, one theme. You'd be surprised what you can make."
+      ]
+    },
+    {
+      "id": "v3",
+      "name": "Elder Sol",
+      "role": "Guild elder",
+      "look": 2,
+      "lines": [
+        "Every member of AETHER left a mark on this island.",
+        "Pull the Sword of Legends beneath the World Tree to see their names.",
+        "One day, yours could be among them."
+      ]
+    },
+    {
+      "id": "v4",
+      "name": "Nyx",
+      "role": "Potion brewer",
+      "look": 1,
+      "lines": [
+        "Something's always brewing in the Potion House.",
+        "Workshops, meetups, jams... check inside for what's coming up.",
+        "Bring a friend. Potions are better shared."
+      ]
+    },
+    {
+      "id": "v5",
+      "name": "Pip",
+      "role": "Young artist",
+      "look": 4,
+      "lines": [
+        "I made my first 3D model last week! It was a very lumpy rock.",
+        "The art team says everyone starts with lumpy rocks.",
+        "Come draw with us. No experience needed!"
+      ]
+    },
+    {
+      "id": "v6",
+      "name": "Brann",
+      "role": "Blacksmith",
+      "look": 3,
+      "lines": [
+        "Every build that leaves this forge gets hammered on the anvil of playtesting.",
+        "Take a look at what the guild has forged so far.",
+        "And if you find a bug, bring it here. I'll squash it."
+      ]
+    },
+    {
+      "id": "v7",
+      "name": "Lyra",
+      "role": "Tower archivist",
+      "look": 2,
+      "lines": [
+        "The Magic Tower keeps the story of AETHER.",
+        "From the first meeting to the latest jam, it's all written here."
+      ]
+    },
+    {
+      "id": "v8",
+      "name": "Captain Vale",
+      "role": "Portal guard",
+      "look": 5,
+      "lines": [
+        "Halt! ...Just kidding. Everyone's welcome here.",
+        "Step through the portal to find our Discord, socials and email.",
+        "See you on the other side, adventurer."
+      ]
+    },
+    {
+      "id": "v9",
+      "name": "Juno",
+      "role": "Jam host",
+      "look": 1,
+      "lines": [
+        "Grab a log by the fire!",
+        "This is where we plan jams, share devlogs and roast marshmallows.",
+        "Find the rune shards around the island. Bet you can't get all twelve."
+      ]
+    },
+    {
+      "id": "v10",
+      "name": "Kai",
+      "role": "Sword trainer",
+      "look": 5,
+      "lines": [
+        "Got the Sword of Legends? Then show me your swing! Press F.",
+        "Crates and pumpkins break. Barrels, balls and dummies just go flying.",
+        "Try not to knock them off the island."
+      ]
+    }
+  ],
+  "lounge": {
+    "text": "Pull up a log. This is where the guild hangs out between quests."
+  }
+}
