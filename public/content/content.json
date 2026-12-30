@@ -179,7 +179,7 @@
       "id": "v1",
       "name": "Mira",
       "role": "Fountain keeper",
-      "look": 4,
+      "look": 7,
       "lines": [
         "Welcome to the village, traveller!",
         "This fountain honours the patrons who keep AETHER's lights on.",
@@ -245,7 +245,7 @@
       "id": "v7",
       "name": "Lyra",
       "role": "Tower archivist",
-      "look": 2,
+      "look": 8,
       "lines": [
         "The Magic Tower keeps the story of AETHER.",
         "From the first meeting to the latest jam, it's all written here."
@@ -266,7 +266,7 @@
       "id": "v9",
       "name": "Juno",
       "role": "Jam host",
-      "look": 1,
+      "look": 6,
       "lines": [
         "Grab a log by the fire!",
         "This is where we plan jams, share devlogs and roast marshmallows.",
@@ -277,15 +277,63 @@
       "id": "v10",
       "name": "Kai",
       "role": "Sword trainer",
-      "look": 5,
+      "look": 9,
       "lines": [
         "Got the Sword of Legends? Then show me your swing! Press F.",
         "Crates and pumpkins break. Barrels, balls and dummies just go flying.",
         "Try not to knock them off the island."
       ]
+    },
+    {
+      "id": "v11",
+      "name": "Orin",
+      "role": "Wandering magician",
+      "look": 10,
+      "lines": [
+        "Ah. The mushrooms told me you were coming.",
+        "A game is a spell, you know. You write strange words and a world wakes up.",
+        "Let me teach you four of my favourites."
+      ]
+    },
+    {
+      "id": "v12",
+      "name": "Sable",
+      "role": "Ruins scholar",
+      "look": 7,
+      "lines": [
+        "Each of these stones is a game someone finished.",
+        "Finishing is the hard part. The stones are heavy for a reason."
+      ]
+    },
+    {
+      "id": "v13",
+      "name": "Wren",
+      "role": "Travelling bard",
+      "look": 6,
+      "lines": [
+        "Hear that waltz? Three beats, like walking with a limp and a grin.",
+        "Wander off the path now and then. The good shards never sit in plain sight."
+      ]
+    },
+    {
+      "id": "v14",
+      "name": "Tam",
+      "role": "Trail keeper",
+      "look": 8,
+      "lines": [
+        "East is crystal country, south-east is fire, and north is ice.",
+        "Watch the runes on the ground. If they glow, something is about to move."
+      ]
     }
   ],
   "lounge": {
     "text": "Pull up a log. This is where the guild hangs out between quests."
-  }
+  },
+  "settings": {
+    "intro": true,
+    "time": "twilight",
+    "fog": 1,
+    "music": 0.6
+  },
+  "places": {}
 }

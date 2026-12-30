@@ -6,7 +6,12 @@ dist
 .env*
 .autosave
 .wav
-!static/sounds/music/*.wav.admin-token
+!static/sounds/music/*.wav
+.admin-token
 .env.local
 content-backups
 public/content/content.json.tmp
+
+blender/out
+__pycache__
+*.blend1

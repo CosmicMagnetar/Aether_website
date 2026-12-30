@@ -1,11 +1,12 @@
 // The engine: renderer, scene, lights, post-processing (bloom), loop.
 // World = what's in the scene, Player = you, Interactions = zones and screens.
+import '../world/fog.js' // first: it rewrites the fog shader for every material
 import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { config, QUALITY_PRESETS, detectQuality } from './config.js'
+import { config, TIMES, QUALITY_PRESETS, detectQuality } from './config.js'
 import { Inputs } from './Inputs.js'
 import { Debug } from './Debug.js'
 import { CameraRig } from './CameraRig.js'
@@ -17,21 +18,27 @@ import { Villagers } from '../npc/Villagers.js'
 import { Audio } from './Audio.js'
 import { Cutscene } from './Cutscene.js'
 import { Hud } from '../ui/Hud.js'
-import { createLeaves } from '../world/Leaves.js'
+import { Spells } from './Spells.js'
+import { progress as saved } from './progress.js'
 import { getContent } from '../content/api.js'
 import { SHARDS, ZONES } from '../world/layout.js'
 import { groundHeight } from '../world/terrainData.js'
-import { shard } from '../models/standins/props.js'
+import { biomeAt, biomeColors, BIOMES } from '../world/biomes.js'
+import { updateFog } from '../world/fog.js'
+import { shared } from '../world/shared.js'
+import { loadModel, Animator } from '../models/ModelLibrary.js'
+import { buildDebugPanel } from './debugPanel.js'
 
 export class Game {
   constructor(container) {
     this.container = container
+    this.config = config
     this.quality = detectQuality()
     this.preset = QUALITY_PRESETS[this.quality]
     this.debug = new Debug()
     this.inputs = new Inputs()
     this.audio = new Audio()
-    this.hud = new Hud()
+    this.hud = new Hud(this)
     this.cutscene = new Cutscene(this)
 
     this.renderer = new THREE.WebGLRenderer({ antialias: this.quality === 'high', powerPreference: 'high-performance' })
@@ -45,7 +52,7 @@ export class Game {
     container.appendChild(this.renderer.domElement)
 
     this.scene = new THREE.Scene()
-    this.scene.fog = new THREE.Fog(config.fog.color, config.fog.near, config.fog.far)
+    this.scene.fog = new THREE.Fog('#7a6cc4', 1, 100) // only switches fog on; fog.js does the work
     this.camera = new THREE.PerspectiveCamera(config.camera.fov, innerWidth / innerHeight, 0.1, 900)
     this.cameraRig = new CameraRig(this.camera, this.renderer.domElement)
     this.setupLights()
@@ -57,28 +64,54 @@ export class Game {
   }
 
   setupLights() {
-    const L = config.lights
-    this.hemi = new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemiIntensity)
-    this.moon = new THREE.DirectionalLight(L.moonColor, L.moonIntensity)
-    this.moon.position.set(L.moonX, L.moonY, L.moonZ)
+    this.hemi = new THREE.HemisphereLight()
+    this.moon = new THREE.DirectionalLight()
     this.moon.castShadow = true
     const s = this.moon.shadow
     s.mapSize.setScalar(this.preset.shadowMap)
     Object.assign(s.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 260 })
-    s.bias = -0.0006; s.normalBias = 0.04
-    this.fill = new THREE.DirectionalLight(L.fillColor, L.fillIntensity) // warm bounce from the village side
-    this.fill.position.set(40, 12, -30)
+    s.camera.updateProjectionMatrix()
+    s.bias = -0.0005; s.normalBias = 0.06
+    this.fill = new THREE.DirectionalLight()
+    this.fill.position.set(40, 14, -30)
     this.scene.add(this.hemi, this.moon, this.fill)
-    // a few real point lights where the magic is strongest
-    const zone = (id) => ZONES.find((z) => z.id === id) || { x: 0, z: 0 }
-    this.points = [
-      [0, 22, -4.5, '#b26bff', 60, 40],                               // tree crown
-      [0, 3, 8.5, '#5ee7ff', 18, 14],                                 // sword
-      [zone('contact').x, 5, zone('contact').z, '#b26bff', 26, 18],   // portal
-      [zone('sponsors').x, 4, zone('sponsors').z, '#ffb347', 22, 24], // village
-      [zone('achievements').x, 3, zone('achievements').z, '#ff7a2f', 18, 14], // forge
-      [zone('lounge').x, 2, zone('lounge').z, '#ff9a3d', 16, 14],     // campfire
-    ].map(([x, y, z, c, i, d]) => { const l = new THREE.PointLight(c, i, d, 1.6); l.position.set(x, y, z); this.scene.add(l); return l })
+    // something shiny for metal to reflect: a tiny painted sky
+    const env = new THREE.Scene(), pm = new THREE.PMREMGenerator(this.renderer)
+    env.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 p; void main() { vec3 d = normalize(p); vec3 c = mix(vec3(0.55, 0.35, 0.5), vec3(0.3, 0.35, 0.8), smoothstep(-0.2, 0.7, d.y)); c = mix(vec3(0.14, 0.12, 0.2), c, smoothstep(-0.3, 0.0, d.y)); c += vec3(3.0, 2.3, 1.7) * smoothstep(0.86, 0.97, dot(d, normalize(vec3(-0.5, 0.7, 0.5)))); gl_FragColor = vec4(c, 1.0); }' })))
+    this.scene.environment = pm.fromScene(env, 0.04).texture
+    pm.dispose()
+    // a few real lights where the magic is strongest
+    const zone = (id) => ZONES.find((z) => z.id === id)
+    for (const [id, y, c, i, d] of [['contact', 4, '#b26bff', 60, 20], ['achievements', 3, '#ff7a2f', 45, 16], ['lounge', 1.6, '#ff9a3d', 34, 14], ['members', 2.6, '#6fd8ff', 16, 9]]) {
+      const l = new THREE.PointLight(c, i, d, 1.7), z = zone(id)
+      l.position.set(z.x, groundHeight(z.x, z.z) + y, z.z)
+      this.scene.add(l)
+    }
+    this.applyLights()
+  }
+
+  /** Reads the light, sky and exposure settings again after they change */
+  applyLights() {
+    const L = config.lights
+    this.hemi.color.set(L.hemiSky); this.hemi.groundColor.set(L.hemiGround); this.hemi.intensity = L.hemiIntensity
+    this.moon.color.set(L.moonColor); this.moon.intensity = L.moonIntensity; this.moon.position.set(L.moonX, L.moonY, L.moonZ)
+    this.fill.color.set(L.fillColor); this.fill.intensity = L.fillIntensity
+    this.renderer.toneMappingExposure = config.renderer.exposure
+    shared.uRim.value.set(this.hemi.color.r, this.hemi.color.g, this.hemi.color.b, L.rim)
+    // the grass shader is unlit, so give it the sum of the lights on a flat field
+    const sun = this.moon.color.clone().multiplyScalar(L.moonIntensity * 0.38)
+    const shade = this.hemi.color.clone().multiplyScalar(L.hemiIntensity * 0.5).add(this.fill.color.clone().multiplyScalar(L.fillIntensity * 0.08))
+    this.world?.grass?.setSun(sun, shade)
+    this.world?.sky?.applyConfig()
+    this.renderer.shadowMap.needsUpdate = true
+  }
+  /** Switch to one of the moods in config.js (TIMES) */
+  setTime(name) {
+    const T = TIMES[name]
+    if (!T) return
+    config.time = name
+    for (const [k, v] of Object.entries(T)) Object.assign(config[k], structuredClone(v))
+    this.applyLights()
   }
 
   setupPost() {
@@ -95,74 +128,119 @@ export class Game {
   async start(progress) {
     const contentPromise = getContent()
     this.world = new World(this)
-    await this.world.load(progress)
     this.player = new Player(this, this.world)
+    await this.world.load(progress)
     await this.player.load()
-    progress('Waking the villagers', 0.96)
+    this.spells = new Spells(this)
     this.villagers = new Villagers(this)
-    await this.villagers.load((await contentPromise).villagers || [])
-    progress('Waking the physics', 0.98)
+    this.applyLights()
+    progress('Lighting the lanterns', 0.9)
+    const content = await contentPromise
+    this.applySettings(content.settings)
     this.physics = new Physics(this)
-    await this.physics.init(this.world)
-    this.leaves = createLeaves(this.quality === 'high' ? 320 : 160)
-    this.scene.add(this.leaves.mesh)
-    this.createShards()
+    await this.createShards()
     this.interactions = new Interactions(this)
+    if (saved.sword) this.cutscene.takeSword(this.world.zones.find((z) => z.def.action === 'pullSword'))
     this.cameraRig.snap(this.player.position)
-    this.renderer.shadowMap.needsUpdate = true
     await this.debug.ready
-    this.setupDebug()
+    if (this.debug.active) buildDebugPanel(this)
     progress('Ready', 1)
+    // compile shaders before the curtain lifts, so the first steps don't stutter
+    await this.renderer.compileAsync(this.scene, this.camera).catch(() => {})
+    this.timer.update()
     this.renderer.setAnimationLoop(() => this.tick())
-    if (!this.debug.active && !sessionStorage.getItem('aether-arrived')) { sessionStorage.setItem('aether-arrived', '1'); this.cutscene.arrival() }
+    // far buildings, people, animals and the things you can knock over arrive once you can already play
+    this.world.loadFar().then(() => this.villagers.load(content.villagers || [])).then(() => this.world.wildlife.load()).catch((err) => console.error('[people] could not load', err))
+    this.physics.init(this.world).catch((err) => console.error('[physics] could not start', err))
+    const intro = content.settings?.intro !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!this.debug.active && intro && !sessionStorage.getItem('aether-arrived')) { sessionStorage.setItem('aether-arrived', '1'); this.cutscene.arrival() }
   }
 
-  createShards() {
-    this.shards = SHARDS.map((s) => {
-      const o = shard()
-      o.userData.baseY = groundHeight(s.x, s.z) + 1.2
-      o.position.set(s.x, o.userData.baseY, s.z)
-      this.scene.add(o)
-      return o
-    })
-    this.collected = 0
-    this.hud.setShards(0, this.shards.length)
+  /** Site-wide settings from the admin panel */
+  applySettings(s) {
+    if (!s) return
+    if (TIMES[s.time]) this.setTime(s.time)
+    if (Number.isFinite(s.fog)) config.fog.density *= Math.min(3, Math.max(0, s.fog))
+    if (Number.isFinite(s.music)) this.audio.setMusicVolume(Math.min(1, Math.max(0, s.music)))
   }
 
-  updateShards(t) {
+  async createShards() {
+    this.shards = await Promise.all(SHARDS.map(async (s, i) => {
+      const { object, animations } = await loadModel('shard')
+      const y = groundHeight(s.x, s.z) + (s.high || 0.9)
+      object.position.set(s.x, y, s.z)
+      object.visible = !saved.shards.includes(i)
+      const anim = new Animator(object, animations)
+      anim.play('idle', 0)
+      this.scene.add(object)
+      return { object, anim, i }
+    }))
+    this.collected = this.shards.filter((s) => !s.object.visible).length
+    this.hud.setShards(this.collected, this.shards.length)
+  }
+
+  updateShards(dt) {
     const p = this.player.position
-    for (const o of this.shards) {
+    for (const { object: o, anim, i } of this.shards) {
       if (!o.visible) continue
-      o.userData.update(t)
-      if (Math.hypot(o.position.x - p.x, o.position.z - p.z) < 1.4 && Math.abs(o.position.y - p.y - 1) < 2) {
+      const d = Math.hypot(o.position.x - p.x, o.position.z - p.z)
+      if (d < 45) anim.update(dt)
+      if (d < 1.5 && Math.abs(o.position.y - p.y - 0.7) < 1.9 && !this.cutscene.playing) {
         o.visible = false
+        saved.shards.push(i); saved.save()
         this.collected++
         this.audio.sfx('pickup')
-        this.hud.setShards(this.collected, this.shards.length)
-        this.hud.toast(this.collected === this.shards.length ? 'All rune shards found! You are a true AETHER explorer.' : `Rune shard found (${this.collected}/${this.shards.length})`)
+        this.world.effects.burst(o.position, { count: 40, color: '#8fe9ff', glow: 2.4, speed: 5, up: 2, size: 0.28, life: 0.9 })
+        this.hud.setShards(this.collected, this.shards.length, true)
+        if (this.collected === this.shards.length) this.cutscene.finale().then(() => this.hud.toast('All twelve rune shards found. The island is whole again.', 6000))
+        else this.hud.toast(`Rune shard ${this.collected} of ${this.shards.length}`)
       }
     }
+  }
+
+  /** Fog colour, wind and the banner follow the land you are in */
+  updateBiome(t, dt) {
+    const p = this.player.position, b = biomeAt(p.x, p.z)
+    updateFog(t, dt, biomeColors[BIOMES.indexOf(b)].fog, this.cameraRig.shot ? Math.max(0, this.camera.position.length() - 60) : 0)
+    if (b === this.biome || this.cutscene.playing) { this.biomeT = 0; return }
+    this.biomeT = (this.biomeT || 0) + dt
+    if (this.biomeT < 0.7) return // no flicker when walking along a border
+    if (this.biome && !document.body.classList.contains('screen-open')) { this.hud.enter(b); this.audio.sfx('land-name') }
+    this.biome = b
+    this.audio.setWind(b.id === 'frost' ? 0.2 : b.id === 'ruins' || b.id === 'amethyst' ? 0.11 : 0.05)
   }
 
   tick() {
     this.timer.update()
     const dt = Math.min(this.timer.getDelta(), 1 / 20)
-    const t = this.timer.getElapsed()
+    this.step(dt)
+    this.debug.frame(this, dt)
+  }
+
+  step(dt) {
+    const t = (this.time = (this.time || 0) + dt)
+    shared.uTime.value = t
     this.player.update(dt, t)
     this.physics.update(dt, this.player.position)
-    this.world.update(t, dt, this.player.position)
+    this.world.update(t, dt)
     this.villagers.update(dt, t)
     this.interactions.update(dt, t)
-    this.updateShards(t)
-    this.leaves.update(t, dt, this.player.position, config.grass.wind)
+    this.spells.update(dt, t)
+    this.updateShards(dt)
+    this.updateBiome(t, dt)
     this.cutscene.update(dt)
-    this.cameraRig.update(dt, this.player.position)
+    this.cameraRig.update(dt, this.player.position, this.player.velocity)
+    // tell the shaders where the hero is on screen, for the see-through circle
+    this.camera.updateMatrixWorld()
+    const h = V.copy(this.player.position); h.y += 1
+    const depth = -h.clone().applyMatrix4(this.camera.matrixWorldInverse).z
+    h.project(this.camera)
+    const cine = this.cameraRig.shot || this.cameraRig.focus
+    shared.uHero.value.set(h.x * 0.5 + 0.5, h.y * 0.5 + 0.5, cine ? -99 : depth, 0)
+    this.renderer.getDrawingBufferSize(S)
+    shared.uView.value.set(S.x, S.y, 0, 0)
     this.composer.render()
-    if (this.debug.fps) {
-      this.frames = (this.frames || 0) + 1
-      this.fpsTime = (this.fpsTime || 0) + dt
-      if (this.fpsTime > 0.5) { this.debug.fps.fps = Math.round(this.frames / this.fpsTime); this.frames = 0; this.fpsTime = 0 }
-    }
+    if (this.moon.shadow.map && this.shadowFor !== this.world.grass) { this.shadowFor = this.world.grass; this.shadowFor.setShadow(this.moon) }
   }
 
   resize() {
@@ -171,67 +249,5 @@ export class Game {
     this.renderer.setSize(innerWidth, innerHeight)
     this.composer.setSize(innerWidth, innerHeight)
   }
-
-  setupDebug() {
-    const d = this.debug
-    if (!d.active) return
-    const shadows = () => { this.renderer.shadowMap.needsUpdate = true }
-    const r = d.folder('Renderer')
-    r.add(config.renderer, 'exposure', 0.3, 2.5, 0.01).onChange((v) => { this.renderer.toneMappingExposure = v })
-    r.add({ quality: this.quality }, 'quality', ['high', 'low']).name('quality (reload)').onChange((v) => { config.quality = v; location.reload() })
-
-    const f = d.folder('Fog')
-    f.addColor(config.fog, 'color').onChange((v) => this.scene.fog.color.set(v))
-    f.add(config.fog, 'near', 0, 200, 1).onChange((v) => { this.scene.fog.near = v })
-    f.add(config.fog, 'far', 20, 400, 1).onChange((v) => { this.scene.fog.far = v })
-
-    const s = d.folder('Sky')
-    for (const k of ['top', 'middle', 'horizon']) s.addColor(config.sky, k).onChange(() => this.world.sky.applyConfig())
-    s.add(config.sky, 'stars', 0, 3, 0.01).onChange(() => this.world.sky.applyConfig())
-
-    const l = d.folder('Lights')
-    const L = config.lights
-    l.addColor(L, 'hemiSky').onChange((v) => this.hemi.color.set(v))
-    l.addColor(L, 'hemiGround').onChange((v) => this.hemi.groundColor.set(v))
-    l.add(L, 'hemiIntensity', 0, 4, 0.01).onChange((v) => { this.hemi.intensity = v })
-    l.addColor(L, 'moonColor').onChange((v) => this.moon.color.set(v))
-    l.add(L, 'moonIntensity', 0, 6, 0.01).onChange((v) => { this.moon.intensity = v })
-    for (const k of ['moonX', 'moonY', 'moonZ']) l.add(L, k, -100, 100, 1).onChange(() => { this.moon.position.set(L.moonX, L.moonY, L.moonZ); shadows() })
-    l.addColor(L, 'fillColor').onChange((v) => this.fill.color.set(v))
-    l.add(L, 'fillIntensity', 0, 3, 0.01).onChange((v) => { this.fill.intensity = v })
-
-    const g = d.folder('Grass')
-    const G = config.grass, apply = () => this.world.grass.applyConfig()
-    g.add(G, 'height', 0.2, 2.5, 0.01).onChange(apply)
-    g.add(G, 'width', 0.03, 0.4, 0.005).onChange(apply)
-    g.add(G, 'wind', 0, 1.5, 0.01).onChange(apply)
-    g.add(G, 'windSpeed', 0, 4, 0.01).onChange(apply)
-    for (const k of ['base', 'mid', 'tip', 'magicTip']) g.addColor(G, k).onChange(apply)
-    g.add(G, 'magicAmount', 0, 0.5, 0.005).onChange(apply)
-    g.add(G, 'magicGlow', 0, 5, 0.05).onChange(apply)
-    g.add(G, 'playerBend', 0, 2, 0.01).onChange(apply)
-    g.add(G, 'density', 0.1, 2, 0.05).name('density (rebuild)').onFinishChange(() => this.world.buildGrass())
-
-    const w = d.folder('Water')
-    for (const k of ['deep', 'shallow', 'foam']) w.addColor(config.water, k).onChange(() => this.world.water.applyConfig())
-    w.add(config.water, 'speed', 0, 4, 0.01)
-
-    const b = d.folder('Bloom')
-    b.add(config.bloom, 'enabled').onChange((v) => { this.bloom.enabled = v })
-    b.add(config.bloom, 'strength', 0, 3, 0.01).onChange((v) => { this.bloom.strength = v })
-    b.add(config.bloom, 'radius', 0, 1.5, 0.01).onChange((v) => { this.bloom.radius = v })
-    b.add(config.bloom, 'threshold', 0, 2, 0.01).onChange((v) => { this.bloom.threshold = v })
-
-    const c = d.folder('Camera')
-    c.add(config.camera, 'fov', 20, 80, 1)
-    c.add(config.camera, 'distance', 6, 60, 0.5)
-    c.add(config.camera, 'height', 3, 50, 0.5)
-    c.add(config.camera, 'followSpeed', 0.5, 12, 0.1)
-
-    const p = d.folder('Player')
-    for (const [k, a, z] of [['walkSpeed', 1, 15], ['runSpeed', 2, 25], ['acceleration', 1, 30], ['turnSpeed', 1, 30], ['jump', 2, 15], ['gravity', 5, 50]]) p.add(config.player, k, a, z, 0.1)
-    p.add({ teleport: () => { this.player.position.set(0, 2, 40) } }, 'teleport').name('back to spawn')
-    p.add({ sword: () => { const z = this.world.zones.find((z) => z.def.action === 'pullSword'); if (z) this.interactions.pullSword(z) } }, 'sword').name('pull the sword')
-    p.add({ cut: () => this.cutscene.arrival() }, 'cut').name('replay arrival cutscene')
-  }
 }
+const V = new THREE.Vector3(), S = new THREE.Vector2()

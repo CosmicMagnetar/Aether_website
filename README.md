@@ -14,33 +14,36 @@ npm run local      # island on http://localhost:5173 + admin panel on http://127
 Or separately: `npm run dev` (island) and `npm run admin` (admin panel). `npm run build` makes the
 production site in `dist/` (the admin panel is never part of it).
 
-Add `#debug` to the URL (http://localhost:5173/#debug) for the live settings panel: fog, sky, lights,
-grass, water, bloom, camera, player speed, plus "Copy settings" to paste into `src/game/config.js`.
+Add `#debug` to the URL (http://localhost:5173/#debug) for the live settings panel: time of day, fog for
+each land, lights, glow, grass, camera, hero, plus shortcuts (jump to a place, play a cutscene, learn the
+spells, show colliders). "Copy settings" gives you text to paste into `src/game/config.js`.
 
 ## Controls
 
-WASD / arrows walk · Shift run · Space jump · E interact / next line · F or click swing (after you
-pull the sword) · Q wave · M sound · drag to look · scroll to zoom. On phones: joystick + ⚔ button.
+WASD / arrows walk · Shift run · Space jump · click a spot or building to run there · E interact ·
+F swing (after you pull the sword) · 1 to 4 spells (after you meet the magician in Glimmercap Grove) ·
+Q wave · M map · L sound · H help · drag to look · scroll to zoom. On phones: joystick and buttons.
 
 ## Folder layout
 
 ```
 src/
   main.js                 entry: loading screen, starts the game
-  game/                   engine: Game (renderer, lights, bloom, loop), config, Debug, Inputs,
-                          CameraRig, Interactions, Cutscene, Audio
-  world/                  layout.js (THE map: zones, paths, villagers, props), terrainData (heights),
-                          Island, Water, Grass, Scatter (forest/rocks/crystals/lanterns), Sky, Leaves
-  player/Player.js        hero movement, jump, sword swing
-  npc/Villagers.js        villagers + name tags
-  physics/Physics.js      Rapier: crates, barrels, dummies, balls, pumpkins (crates/pumpkins break)
+  game/                   Game (renderer, lights, loop), config, Cutscene, Spells, CameraRig, Inputs,
+                          Interactions, Audio, progress (what a visitor has done), Debug + debugPanel
+  world/                  layout.js (THE map: places, paths, people, obstacles), biomes (the eight lands),
+                          terrainData (heights), Ground, Grass, Water, Sky, fog, Mist, Scatter (forests),
+                          Effects (sparks, weather, portal), Hazards (obstacles), Wildlife
+  player/                 Player (movement), Navigator (finds the way along the paths)
+  npc/Villagers.js        the people
+  physics/Physics.js      Rapier: things you can knock about. Loads after the island is up
   models/
-    registry.js           which model each thing uses  <-- swap models here
-    ModelLibrary.js       loads your GLB if present, else the stand-in
-    standins/             code-built low-poly stand-ins (buildings, tree, sword, hero, villagers...)
+    registry.js           every model by name  <-- swap models here
+    standins/             the default models, made in Blender by /blender
     files/                put your .glb files here
-  ui/                     Screens (pop-ups), Dialogue, Hud, style.css
-  content/api.js          where content comes from
+  ui/                     Screens (panels), Map, Dialogue, Hud, style.css
+blender/                  Python that builds every default model; models/*.blend to open and edit
+scripts/                  models.mjs (shrinks GLBs), music.mjs (writes the soundtrack)
 public/content/content.json   the content "database" (members, projects, villagers...)
 server/                   local admin panel (admin-server.js + admin/ UI)
 legacy/                   the previous site, kept for reference (not built)
@@ -51,21 +54,33 @@ legacy/                   the previous site, kept for reference (not built)
 1. Export from Blender as `.glb` (+Y up, origin at the base centre, 1 unit = 1 m).
 2. Name it as in `src/models/registry.js` (for example `world-tree.glb`) and drop it in `src/models/files/`.
 3. Restart `npm run dev`. Adjust `scale`, `offsetY`, `rotationY` in the registry if needed.
-Characters (`hero.glb`, `villager.glb`) can include `Idle`, `Walk`, `Run` (and `Attack`) clips.
+Characters can include `Idle`, `Walk`, `Wave` and `Talk` clips; the hero also uses `Run`, `Jump`, `Attack`, `Cast`, `Raise`, `Hit`.
+More tips in `src/models/files/README.md`.
+
+To change the default models, edit `blender/*.py`, then:
+
+```bash
+npm run blender            # rebuild all in Blender (macOS path; or: blender -b -P blender/build.py -- hero crate)
+npm run models             # shrink them into src/models/standins
+```
 
 ## Editing content (admin panel)
 
 `npm run admin`, open http://127.0.0.1:5174 and paste the admin token. Set it with `ADMIN_TOKEN=...` in
 `.env.local`, or use the one created in `.admin-token` on first run (both are git-ignored).
-The panel only listens on your own computer and writes `public/content/content.json`, keeping the
+"Places" sets the name, text and pictures of each panel; "Island mood" sets time of day, fog, music and the
+arrival film; "Overview" lists earlier versions you can restore. The panel only listens on your own computer and writes `public/content/content.json`, keeping the
 last 30 versions in `content-backups/`. Commit and push that JSON to publish. To move content to a
 hosted backend later, set `VITE_CONTENT_URL` to any URL that returns the same JSON.
 
+## Music
+
+`public/audio/theme.mp3` is an original waltz in D minor written for AETHER as code (`node scripts/music.mjs`,
+needs ffmpeg). Replace the file to use your own track. Sound effects are synthesised in the browser.
+
 ## Performance notes
 
-- Grass: one blade mesh drawn up to 260k times with instancing; wind, player push and colour are on the GPU.
-- Buildings: each stand-in's parts are merged per material, so a building is a few draw calls.
-- Forest, rocks, lanterns, flowers, crystals: one InstancedMesh per kind.
-- Shadows render once (static world); the hero uses a blob shadow.
-- Quality is picked automatically (phones get fewer grass blades and lower resolution).
-- Music and sound effects are generated with Web Audio: no audio files to download.
+- Grass and forests are instanced; grass is tiled, and far tiles draw fewer blades.
+- The shadow map renders once (the world is static); grass reads the same map. Moving things use soft blob shadows.
+- The far side of the island, people, animals and physics load after you can already play.
+- Quality is picked automatically: phones get fewer blades, particles and pixels.

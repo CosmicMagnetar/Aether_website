@@ -1,5 +1,5 @@
 // Bottom-of-screen dialogue box with a typewriter effect, for villagers.
-let box, nameEl, textEl, hintEl, lines = [], index = 0, typing = null, onClose = null
+let box, nameEl, textEl, hintEl, faceEl, lines = [], index = 0, typing = null, onClose = null
 export const isDialogueOpen = () => box?.classList.contains('visible')
 
 function ensure() {
@@ -8,6 +8,8 @@ function ensure() {
   nameEl = box.querySelector('.who')
   textEl = box.querySelector('.line')
   hintEl = box.querySelector('.next')
+  faceEl = box.querySelector('.face')
+  faceEl.addEventListener('error', () => { faceEl.hidden = true })
   box.addEventListener('click', () => advance())
 }
 
@@ -21,15 +23,17 @@ function type(text) {
   }, 18)
 }
 
-export function openDialogue(name, role, dialogLines, closed) {
+export function openDialogue(name, role, dialogLines, closed, face) {
   ensure()
   lines = dialogLines?.length ? dialogLines : ['Hello, adventurer!']
   index = 0
   onClose = closed
-  nameEl.textContent = role ? `${name} · ${role}` : name
+  nameEl.replaceChildren(name, Object.assign(document.createElement('span'), { textContent: role || '' }))
+  faceEl.hidden = !face
+  if (face) faceEl.src = face
   box.classList.add('visible')
   type(lines[0])
-  hintEl.textContent = lines.length > 1 ? 'E / click: next' : 'E / click: close'
+  hintEl.textContent = lines.length > 1 ? 'Next' : 'Goodbye'
 }
 
 export function advance() {
@@ -38,7 +42,7 @@ export function advance() {
   index++
   if (index >= lines.length) return closeDialogue()
   type(lines[index])
-  hintEl.textContent = index === lines.length - 1 ? 'E / click: close' : 'E / click: next'
+  hintEl.textContent = index === lines.length - 1 ? 'Goodbye' : 'Next'
 }
 
 export function closeDialogue() {

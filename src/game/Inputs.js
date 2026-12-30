@@ -6,12 +6,16 @@ export class Inputs {
     this.listeners = {}
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input, textarea, select, [contenteditable]')) return
+      if (e.code === 'Space') e.preventDefault()
       this.keys.add(e.code)
       this.emit('keydown', e)
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
     addEventListener('blur', () => this.keys.clear())
     this.setupJoystick()
+    const j = document.getElementById('jump-btn')
+    j?.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touchJump = true })
+    for (const n of ['pointerup', 'pointercancel', 'pointerleave']) j?.addEventListener(n, () => { this.touchJump = false })
   }
   on(name, fn) { (this.listeners[name] ||= []).push(fn) }
   emit(name, e) { for (const fn of this.listeners[name] || []) fn(e) }
@@ -27,7 +31,7 @@ export class Inputs {
     return { x, y }
   }
   get running() { return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || Math.hypot(this.joystick.x, this.joystick.y) > 0.92 }
-  get jump() { return this.keys.has('Space') }
+  get jump() { return this.keys.has('Space') || this.touchJump }
 
   setupJoystick() {
     const pad = document.getElementById('joystick')

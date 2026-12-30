@@ -1,3 +1,5 @@
+import '@fontsource-variable/grenze-gotisch/wght.css'
+import '@fontsource-variable/figtree/wght.css'
 import './ui/style.css'
 import { Game } from './game/Game.js'
 import { isDebug } from './game/Debug.js'
@@ -11,14 +13,13 @@ window.__aether = game // handy in the console while developing
 
 game.start((text, p) => {
   label.textContent = text
-  bar.style.width = `${Math.round(p * 100)}%`
+  bar.style.transform = `scaleX(${p})`
 }).then(() => {
-  loader.classList.add('done')
-  document.body.classList.add('ready')
+  document.body.classList.replace('loading', 'ready')
   if (isDebug) document.body.classList.add('debug')
 }).catch((err) => {
   console.error(err)
-  label.textContent = 'Something went wrong while loading the island.'
+  label.textContent = 'The island did not load. Refresh the page to try again.'
 })
 
 // The admin link only exists on the local dev server, never in the built site.

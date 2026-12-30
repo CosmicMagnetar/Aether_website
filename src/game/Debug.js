@@ -1,27 +1,14 @@
-// Bruno Simon style debug panel: only loads when the URL has #debug (or ?debug, or /debug).
-// Everything you change here is live. "Copy settings" puts the current config on your
-// clipboard so you can paste it into src/game/config.js.
-import { config } from './config.js'
-
+// Bruno Simon style debug panel. It only loads when the URL has #debug (or ?debug, or
+// /debug). The controls themselves are in debugPanel.js.
 export const isDebug = /(^|[#?&/])debug\b/.test(location.hash + location.search + location.pathname)
 
 export class Debug {
   constructor() {
     this.active = isDebug
     this.gui = null
-    this.ready = this.active ? this.init() : Promise.resolve()
+    this.ready = this.active ? import('lil-gui').then(({ default: GUI }) => { this.GUI = GUI }) : Promise.resolve()
+    this.frames = 0; this.elapsed = 0
   }
-  async init() {
-    const { default: GUI } = await import('lil-gui')
-    this.gui = new GUI({ title: 'AETHER debug', width: 300 })
-    this.gui.add({ copy: () => this.copy() }, 'copy').name('Copy settings')
-    this.fps = { fps: 0 }
-    this.gui.add(this.fps, 'fps').name('FPS').listen().disable()
-  }
-  folder(name) { return this.gui ? this.gui.addFolder(name).close() : null }
-  copy() {
-    const text = 'export const config = ' + JSON.stringify(config, null, 2)
-    navigator.clipboard?.writeText(text)
-    console.log(text)
-  }
+  /** Called once per frame; the panel replaces this with its stats update */
+  frame() {}
 }

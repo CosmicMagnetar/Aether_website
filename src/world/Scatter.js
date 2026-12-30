@@ -1,156 +1,113 @@
-// Forest, rocks, crystals, lanterns, flowers and mushrooms, placed by simple
-// rules (keep off paths, the river, the plaza and the buildings) and drawn with
-// one InstancedMesh per kind.
+// Fills each land with its own trees, plants, rocks and crystals. Every kind of
+// model is drawn with instancing, split into wedges so off-screen ones are skipped.
 import * as THREE from 'three'
-import { mulberry32 } from '../utils/noise.js'
-import { groundHeight, pathDistance, riverFactor, plazaDistance, footprintDistance, islandEdgeRadius } from './terrainData.js'
-import { ZONES, PATHS, RIVER, ISLAND, SPAWN } from './layout.js'
-import { pineGeometry, roundTreeGeometry, rockGeometry, crystalGeometry, lanternPostGeometry, mushroomGeometry, flowerGeometry } from '../models/standins/nature.js'
-import { halo } from '../models/standins/kit.js'
+import { pathDistance, footprintDistance, riverFactor, groundHeight, islandEdgeRadius } from './terrainData.js'
+import { biomeAt } from './biomes.js'
+import { ISLAND, RIVER, PLAZA, LANTERNS, HAZARDS } from './layout.js'
+import { mulberry32, fbm } from '../utils/noise.js'
+import { loadParts, preload } from '../models/ModelLibrary.js'
 
-const dummy = new THREE.Object3D()
-
-function freeSpot(x, z, { path = 1.5, foot = 1.5, edge = 2.5, plaza = 2, river = 1.2 } = {}) {
-  const r = Math.hypot(x, z)
-  if (r > islandEdgeRadius(x, z) - edge) return false
-  if (Math.abs(r - RIVER.center) < RIVER.halfWidth + river) return false
-  if (riverFactor(x, z) > 0.01) return false
-  if (pathDistance(x, z) < path) return false
-  if (plazaDistance(x, z) < plaza) return false
-  if (footprintDistance(x, z) < foot) return false
-  return true
+// [model, weight, min scale, max scale, room it needs, collider radius (0 = walk through)]
+const BIG = {
+  heart: [['tree-oak', 3, 0.8, 1.1, 3.6, 0.55], ['tree-birch', 2, 0.8, 1.1, 3, 0.35]],
+  meadow: [['tree-sakura', 4, 0.85, 1.25, 4, 0.55], ['tree-birch', 1.6, 0.9, 1.3, 3, 0.35], ['tree-oak', 1, 0.9, 1.2, 4, 0.55]],
+  village: [['tree-birch', 3, 0.9, 1.3, 3.2, 0.35], ['tree-oak', 3, 0.85, 1.25, 4, 0.55], ['tree-sakura', 1, 0.8, 1, 4, 0.55]],
+  ruins: [['tree-willow', 3.4, 0.9, 1.3, 4.4, 0.6], ['tree-pine', 3, 0.9, 1.5, 3, 0.45], ['pillar', 1.2, 0.8, 1.2, 3, 0.6]],
+  frost: [['tree-pine-snow', 6, 0.8, 1.6, 2.8, 0.45], ['ice-spire', 1.3, 0.7, 1.5, 3.4, 0.9], ['crystal-ice', 1, 1, 1.8, 2.4, 0.9]],
+  amethyst: [['crystal-violet', 2.4, 1, 2.4, 3.2, 1.1], ['tree-willow', 1.8, 0.8, 1.1, 4.4, 0.6, '#d59bff'], ['rock-b', 1, 1.2, 2.2, 3, 1.1, '#b39ae0']],
+  ember: [['tree-ember', 4, 0.9, 1.4, 3.6, 0.5], ['rock-b', 1.6, 1.2, 2.4, 3, 1.1, '#8a6a70'], ['rock-a', 1, 1.2, 2, 3, 0.9, '#8a6a70']],
+  grove: [['mushroom-giant', 4, 0.8, 1.9, 3.8, 0.65], ['tree-willow', 1.6, 0.9, 1.2, 4.4, 0.6, '#8fe8d8'], ['tree-oak', 0.8, 1, 1.3, 4, 0.55]],
 }
-
-function instanced(geometry, material, items, { cast = true, colorFn = null } = {}) {
-  const mesh = new THREE.InstancedMesh(geometry, material, items.length)
-  items.forEach((it, i) => {
-    dummy.position.set(it.x, it.y, it.z)
-    dummy.rotation.set(it.rx ?? 0, it.ry ?? 0, it.rz ?? 0)
-    dummy.scale.setScalar(it.s ?? 1)
-    dummy.updateMatrix()
-    mesh.setMatrixAt(i, dummy.matrix)
-    if (colorFn) mesh.setColorAt(i, colorFn(it, i))
-  })
-  mesh.castShadow = cast
-  mesh.receiveShadow = true
-  return mesh
+const SMALL = {
+  heart: [['flower', 5, 0.8, 1.3], ['fern', 2, 0.7, 1.1], ['bush', 1, 0.6, 0.9]],
+  meadow: [['flower', 9, 0.8, 1.5], ['bush', 1.4, 0.7, 1.1], ['stump', 0.25, 0.8, 1.1], ['rock-a', 0.4, 0.5, 0.9]],
+  village: [['flower', 6, 0.8, 1.4], ['bush', 2, 0.7, 1.1], ['rock-a', 0.3, 0.5, 0.8]],
+  ruins: [['fern', 5, 0.8, 1.5], ['rock-a', 1.4, 0.6, 1.4], ['mushroom-small', 1.4, 0.8, 1.6], ['flower', 1, 0.8, 1.2]],
+  frost: [['rock-a', 1.6, 0.6, 1.5, '#dbe8fa'], ['crystal-ice', 0.8, 0.35, 0.7], ['bush', 1, 0.6, 0.9, '#dcecff']],
+  amethyst: [['crystal-violet', 2, 0.3, 0.7], ['rock-a', 1.4, 0.6, 1.3, '#b39ae0'], ['fern', 2, 0.8, 1.3, '#d59bff']],
+  ember: [['rock-a', 2.4, 0.6, 1.4, '#8a6a70'], ['stump', 0.5, 0.8, 1.2, '#8a6a70'], ['fern', 1.4, 0.7, 1.1, '#ffab6a']],
+  grove: [['mushroom-small', 6, 0.9, 2.2], ['fern', 3.4, 0.9, 1.5], ['flower', 1.4, 0.8, 1.2]],
 }
+const FLOWERS = ['#ffd1e6', '#ffe58a', '#c9b3ff', '#ffffff', '#ffab8f', '#9fd8ff']
 
-export function createScatter() {
-  const group = new THREE.Group(); group.name = 'Scatter'
-  const rnd = mulberry32(42)
-  const colliders = []
-  const placed = []
-  const tooClose = (x, z, d) => placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < d * d)
-  const flat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 })
-
-  // --- trees: dense forest ring near the edge, a few groves inside
-  const pines = [[], [], []], rounds = [[], []]
-  let tries = 0
-  while (tries++ < 16000) {
-    const r = Math.sqrt(rnd()) * (ISLAND.radius + 4), a = rnd() * Math.PI * 2
-    const x = Math.cos(a) * r, z = Math.sin(a) * r
-    const edge = islandEdgeRadius(x, z)
-    const outer = r > edge - 16
-    const chance = outer ? 0.75 : r > 26 ? 0.06 : 0.03
-    if (rnd() > chance) continue
-    if (!freeSpot(x, z, { path: 2.2, foot: 3.2, edge: 3.0 })) continue
-    if (ZONES.some((zn) => Math.hypot(zn.x - x, zn.z - z) < zn.radius + 2.5)) continue
-    if (Math.abs(x) < 9 && z > 22) continue // keep the arrival view open
-    if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 12) continue
-    if (tooClose(x, z, outer ? 2.4 : 3.2)) continue
-    const s = 0.75 + rnd() * 0.75 + (r > 50 ? 0.25 : 0)
-    const item = { x, y: groundHeight(x, z) - 0.1, z, ry: rnd() * Math.PI * 2, s }
-    placed.push(item)
-    if (rnd() < 0.72) pines[Math.floor(rnd() * 3)].push(item)
-    else rounds[Math.floor(rnd() * 2)].push(item)
-    colliders.push({ x, z, r: 0.55 * s })
+export async function createScatter({ density = 1 } = {}) {
+  const group = new THREE.Group()
+  group.name = 'Scatter'
+  const rnd = mulberry32(42), colliders = [], list = new Map(), taken = []
+  const add = (model, x, z, scale, { y = groundHeight(x, z) - 0.04, yaw = rnd() * Math.PI * 2, tilt = 0.05, tint = null, stretch = 1 } = {}) => {
+    if (!list.has(model)) list.set(model, [])
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * tilt * 2, yaw, (rnd() - 0.5) * tilt * 2)), new THREE.Vector3(scale, scale * stretch, scale))
+    list.get(model).push({ m, tint, sector: Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * 7.999) })
   }
-  pines.forEach((items, v) => items.length && group.add(instanced(pineGeometry(v), flat, items)))
-  rounds.forEach((items, v) => items.length && group.add(instanced(roundTreeGeometry(v), flat, items)))
+  const pick = (table) => { let r = rnd() * table.reduce((s, e) => s + e[1], 0); for (const e of table) if ((r -= e[1]) <= 0) return e; return table[0] }
+  const free = (x, z, r) => taken.every((t) => (t.x - x) ** 2 + (t.z - z) ** 2 > (t.r + r) ** 2)
+  for (const h of HAZARDS) taken.push({ x: h.x, z: h.z, r: h.type === 'spinner' ? 4 : 2.4 })
 
-  // --- rocks
-  const rocks = [[], [], []]
-  for (let i = 0; i < 500 && rocks.flat().length < 190; i++) {
-    const r = 8 + Math.sqrt(rnd()) * (ISLAND.radius - 10), a = rnd() * Math.PI * 2
-    const x = Math.cos(a) * r, z = Math.sin(a) * r
-    if (!freeSpot(x, z, { path: 1.2, foot: 1.5, edge: 1.5, river: -0.6 })) continue
-    if (tooClose(x, z, 1.6)) continue
-    const s = 0.4 + rnd() * 1.1
-    const item = { x, y: groundHeight(x, z) + 0.1 * s, z, ry: rnd() * 6, s }
-    placed.push(item); rocks[i % 3].push(item)
-    if (s > 0.9) colliders.push({ x, z, r: 0.8 * s })
+  // --- big things: more of them towards the rim, clearings around paths and landmarks
+  for (let i = 0; i < 2600; i++) {
+    const a = rnd() * Math.PI * 2, r = 12 + Math.sqrt(rnd()) * (ISLAND.radius - 12), x = Math.cos(a) * r, z = Math.sin(a) * r
+    if (r > islandEdgeRadius(x, z) - 4.6 || Math.abs(r - RIVER.center) < RIVER.halfWidth + 1.6) continue
+    if (r < 26 && rnd() > 0.25) continue
+    if (rnd() > (0.18 + 0.55 * Math.max(0, (r - 34) / 50) + (fbm(x * 0.05 + 9, z * 0.05, 2) - 0.45) * 1.5) * density) continue
+    const [model, , s0, s1, room, col, tint] = pick(BIG[biomeAt(x, z).id])
+    if (pathDistance(x, z) < room * 0.45 + 0.4 || footprintDistance(x, z) < room * 0.5 || Math.hypot(x - PLAZA.x, z - PLAZA.z) < 9 || !free(x, z, room * 0.5)) continue
+    const s = s0 + rnd() * (s1 - s0)
+    add(model, x, z, s, { tint, stretch: 0.92 + rnd() * 0.2 })
+    taken.push({ x, z, r: room * 0.5 })
+    if (col) colliders.push({ x, z, r: col * s })
   }
-  rocks.forEach((items, v) => items.length && group.add(instanced(rockGeometry(v), flat, items)))
-
-  // --- glowing crystals: clusters near the stones, portal, tree and along the river
-  const crystals = []
-  const zp = (id) => ZONES.find((z) => z.id === id)
-  const crystalSpots = [[zp('projects').x, zp('projects').z, 10, 16], [zp('contact').x, zp('contact').z, 8, 10], [0, -3, 12, 10], [zp('history').x, zp('history').z, 7, 6], [-18, 62, 6, 4], [66, 14, 5, 4], [-64, -34, 6, 5], [20, -70, 6, 5]]
-  for (const [cx, cz, rad, n] of crystalSpots) {
-    for (let k = 0, made = 0; k < 60 && made < n; k++) {
-      const a = rnd() * Math.PI * 2, d = rad * (0.5 + rnd() * 0.6)
-      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d
-      if (!freeSpot(x, z, { path: 0.8, foot: 0.6, edge: 2, plaza: 1, river: 0.3 })) continue
-      crystals.push({ x, y: groundHeight(x, z) - 0.15, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.4, s: 0.6 + rnd() * 0.9, hue: rnd() })
-      made++
+  // --- small things in clumps
+  for (let i = 0; i < 1500 * density; i++) {
+    const a = rnd() * Math.PI * 2, r = 9 + Math.sqrt(rnd()) * (ISLAND.radius - 9), cx = Math.cos(a) * r, cz = Math.sin(a) * r
+    const [model, , s0, s1, tint] = pick(SMALL[biomeAt(cx, cz).id])
+    const clump = model === 'flower' ? 3 + Math.floor(rnd() * 5) : model === 'fern' || model === 'mushroom-small' ? 1 + Math.floor(rnd() * 3) : 1
+    const shade = model === 'flower' ? FLOWERS[Math.floor(rnd() * FLOWERS.length)] : tint
+    for (let k = 0; k < clump; k++) {
+      const x = cx + (rnd() - 0.5) * clump * 0.55, z = cz + (rnd() - 0.5) * clump * 0.55, d = Math.hypot(x, z)
+      if (d > islandEdgeRadius(x, z) - 2 || Math.abs(d - RIVER.center) < RIVER.halfWidth + 0.5 || pathDistance(x, z) < 0.35 || footprintDistance(x, z) < 0.1 || Math.hypot(x - PLAZA.x, z - PLAZA.z) < 6.4) continue
+      add(model, x, z, s0 + rnd() * (s1 - s0), { tint: shade, tilt: 0.12 })
     }
   }
-  const crystalMat = new THREE.MeshBasicMaterial({ toneMapped: false })
-  const purple = new THREE.Color('#b26bff').multiplyScalar(2.2), cyan = new THREE.Color('#5ee7ff').multiplyScalar(2.0), blue = new THREE.Color('#4f8bff').multiplyScalar(2.0)
-  group.add(instanced(crystalGeometry(), crystalMat, crystals, { cast: false, colorFn: (it) => (it.hue < 0.6 ? purple : it.hue < 0.85 ? cyan : blue) }))
-  for (const it of crystals.filter((_, i) => i % 4 === 0)) {
-    const h = halo(it.hue < 0.6 ? '#b26bff' : '#5ee7ff', 3 * it.s, 0.35); h.position.set(it.x, it.y + 1, it.z); group.add(h)
+  // --- reeds and stones along the river
+  for (let i = 0; i < 130; i++) {
+    const a = rnd() * Math.PI * 2, side = rnd() < 0.5 ? -1 : 1, r = RIVER.center + side * (RIVER.halfWidth - 0.2 + rnd() * 0.6), x = Math.cos(a) * r, z = Math.sin(a) * r
+    if ([0, 1, 2, 3].some((k) => Math.abs(Math.sin(a - (k * Math.PI) / 2)) < 0.17 && Math.cos(a - (k * Math.PI) / 2) > 0) || riverFactor(x, z) > 0.75) continue
+    if (rnd() < 0.6) add('reeds', x, z, 0.7 + rnd() * 0.6, { tilt: 0.04 }); else add(rnd() < 0.5 ? 'rock-a' : 'rock-b', x, z, 0.4 + rnd() * 0.7)
   }
+  // --- the rim: a broken wall of cliff rock that keeps you on the island
+  for (let i = 0; i < 128; i++) {
+    const a = ((i + (rnd() - 0.5) * 0.7) / 128) * Math.PI * 2, r = islandEdgeRadius(Math.cos(a), Math.sin(a)) - 0.9 + rnd() * 0.9, x = Math.cos(a) * r, z = Math.sin(a) * r
+    const id = biomeAt(x, z).id
+    const tint = { frost: '#e3eefc', ember: '#8f6a6c', amethyst: '#ab93dc', ruins: '#9fc0c0', grove: '#8fb8b4' }[id] || '#d8cfe0'
+    if (rnd() < 0.72) add('cliff-rock', x, z, 0.55 + rnd() * 0.6, { yaw: -a + (rnd() - 0.5), y: groundHeight(x, z) - 0.5, tint })
+    else add('rock-b', x, z, 1.1 + rnd() * 1.2, { y: groundHeight(x, z) - 0.3, tint })
+  }
+  for (const l of LANTERNS) { add('lantern', l.x, l.z, 1, { yaw: l.rotation, tilt: 0.02 }); colliders.push({ x: l.x, z: l.z, r: 0.22 }) }
 
-  // --- lanterns along every path
-  const lanterns = []
-  for (const path of PATHS) {
-    for (let i = 0; i < path.points.length - 1; i++) {
-      const [ax, az] = path.points[i], [bx, bz] = path.points[i + 1]
-      const len = Math.hypot(bx - ax, bz - az)
-      const steps = Math.floor(len / 9)
-      for (let s = 1; s <= steps; s++) {
-        const t = s / (steps + 1)
-        const nx = -(bz - az) / len, nz = (bx - ax) / len
-        const side = (lanterns.length % 2 ? 1 : -1) * (path.width / 2 + 0.7)
-        const x = ax + (bx - ax) * t + nx * side, z = az + (bz - az) * t + nz * side
-        if (riverFactor(x, z) > 0.01 || Math.abs(Math.hypot(x, z) - RIVER.center) < RIVER.halfWidth + 0.8) continue
-        if (lanterns.some((l) => Math.hypot(l.x - x, l.z - z) < 5)) continue
-        lanterns.push({ x, y: groundHeight(x, z), z, ry: Math.atan2(-nz * Math.sign(side), nx * Math.sign(side)) })
+  // --- build the instanced meshes
+  await preload([...list.keys()])
+  const color = new THREE.Color(), out = new THREE.Matrix4()
+  let count = 0
+  for (const [model, items] of list) {
+    const parts = await loadParts(model)
+    for (let s = 0; s < 8; s++) {
+      const mine = items.filter((i) => i.sector === s)
+      if (!mine.length) continue
+      for (const part of parts) {
+        const mesh = new THREE.InstancedMesh(part.geometry, part.material, mine.length)
+        const tinted = mine.some((i) => i.tint) && !part.material.name.startsWith('glow')
+        mine.forEach((it, i) => {
+          mesh.setMatrixAt(i, out.multiplyMatrices(it.m, part.matrix))
+          if (tinted) mesh.setColorAt(i, color.set(it.tint || '#ffffff'))
+        })
+        mesh.castShadow = part.castShadow && !/flower|fern|reeds|mushroom-small/.test(model)
+        mesh.receiveShadow = part.castShadow
+        mesh.name = model
+        mesh.computeBoundingSphere()
+        group.add(mesh)
       }
     }
+    count += items.length
   }
-  group.add(instanced(lanternPostGeometry(), flat, lanterns))
-  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb347').multiplyScalar(3), toneMapped: false })
-  const lampGeo = new THREE.BoxGeometry(0.26, 0.3, 0.26)
-  const lamps = lanterns.map((l) => {
-    const off = new THREE.Vector3(0.42, 1.55, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), l.ry)
-    return { x: l.x + off.x, y: l.y + off.y, z: l.z + off.z, ry: l.ry }
-  })
-  group.add(instanced(lampGeo, lampMat, lamps, { cast: false }))
-  for (const l of lamps) { const h = halo('#ffb347', 2.6, 0.4); h.position.set(l.x, l.y, l.z); group.add(h) }
-  for (const l of lanterns) colliders.push({ x: l.x, z: l.z, r: 0.25 })
-
-  // --- flowers and glowing mushrooms in the grass
-  const flowers = [], shrooms = []
-  for (let i = 0; i < 8000 && flowers.length < 2600; i++) {
-    const r = Math.sqrt(rnd()) * (ISLAND.radius - 4), a = rnd() * Math.PI * 2
-    const x = Math.cos(a) * r, z = Math.sin(a) * r
-    if (!freeSpot(x, z, { path: 0.5, foot: 0.3, edge: 2, plaza: 0.5, river: 0.4 })) continue
-    flowers.push({ x, y: groundHeight(x, z), z, ry: rnd() * 6, s: 0.5 + rnd() * 0.5, c: rnd() })
-  }
-  const flowerColors = ['#ff9ecf', '#fff2a8', '#c9a6ff', '#ffffff', '#8fe9ff'].map((c) => new THREE.Color(c))
-  const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true })
-  group.add(instanced(flowerGeometry(), flowerMat, flowers, { cast: false, colorFn: (it) => flowerColors[Math.floor(it.c * flowerColors.length)] }))
-  for (const t of placed.filter((p, i) => p.s > 1 && i % 3 === 0).slice(0, 90)) {
-    const a = rnd() * 6, x = t.x + Math.cos(a) * 1.2, z = t.z + Math.sin(a) * 1.2
-    if (!freeSpot(x, z, { path: 0.4, foot: 0.3, edge: 1.5, river: 0.3 })) continue
-    shrooms.push({ x, y: groundHeight(x, z), z, ry: rnd() * 6, s: 0.8 + rnd() * 1.2 })
-  }
-  const shroomMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
-  const shroomGlow = new THREE.Color('#62e6ff').multiplyScalar(1.6)
-  if (shrooms.length) group.add(instanced(mushroomGeometry(), shroomMat, shrooms, { cast: false, colorFn: () => shroomGlow }))
-
-  return { group, colliders }
+  return { group, colliders, count, items: list }
 }

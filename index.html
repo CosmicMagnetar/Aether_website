@@ -5,53 +5,71 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>AETHER · Game Dev Guild</title>
     <meta name="description" content="Walk the floating island of AETHER, our college game development club: meet the members, explore our projects and step through the portal to join." />
-    <meta name="theme-color" content="#120b2e" />
+    <meta name="theme-color" content="#1b2350" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet" />
+    <link rel="preload" href="/content/content.json" as="fetch" crossorigin />
   </head>
-  <body>
+  <body class="loading">
     <div id="app"></div>
+    <div id="tags"></div>
 
     <div id="loader">
-      <div class="crest">AETHER</div>
-      <div class="bar"><span></span></div>
-      <p class="label">Summoning the island</p>
+      <img class="crest" src="/brand/aether-logo-white.svg" alt="AETHER" width="1688" height="379" />
+      <div class="bar" role="progressbar" aria-label="Loading"><span></span></div>
+      <p class="label">Waking the island</p>
     </div>
 
     <header id="hud">
-      <div class="brand"><span class="mark">◆</span> AETHER <small>game dev guild</small></div>
-      <nav id="zone-menu" aria-label="Places on the island"></nav>
-      <span id="shards" class="hud-pill" title="Rune shards found">◆ 0/0</span>
-      <button id="sound-toggle" class="hud-pill" type="button">♪</button>
-      <a id="admin-link" class="admin-pill" hidden target="_blank" rel="noopener">Admin</a>
+      <button id="brand" type="button" aria-label="About AETHER"><img src="/brand/aether-logo-white.svg" alt="AETHER" width="1688" height="379" /></button>
+      <div class="chips glass">
+        <span id="shards" title="Rune shards found"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 19 9l-7 13L5 9Z" /></svg><b>0</b><i>/12</i></span>
+        <button id="map-toggle" type="button" aria-label="Open the map" title="Map (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15M15 6v15" /></svg><span>Map</span></button>
+        <button id="sound-toggle" type="button" aria-label="Mute sound" title="Sound (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z" /><path class="waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /></svg></button>
+        <button id="help-toggle" type="button" aria-label="How to play" title="How to play (H)">?</button>
+        <a id="admin-link" hidden target="_blank" rel="noopener">Admin</a>
+      </div>
     </header>
 
-    <div id="controls-hint">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
-      <span><kbd>Shift</kbd> run</span>
-      <span><kbd>Space</kbd> jump</span>
-      <span><kbd>E</kbd> interact</span>
-      <span class="sword-only"><kbd>F</kbd> swing</span>
-      <span><kbd>Q</kbd> wave</span>
-      <span><kbd>M</kbd> sound</span>
-      <span>drag to look · click a building</span>
+    <div id="help" class="glass" hidden>
+      <h2>How to play</h2>
+      <dl>
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk. Hold <kbd>Shift</kbd> to run</dd></div>
+        <div><dt>Click</dt><dd>Run to a spot or a building</dd></div>
+        <div><dt>Drag, scroll</dt><dd>Look around, zoom</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Talk, open, interact</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>Swing the sword, once you have it</dd></div>
+        <div><dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Cast spells, once you know them</dd></div>
+        <div><dt><kbd>Q</kbd></dt><dd>Wave</dd></div>
+        <div><dt><kbd>M</kbd> <kbd>L</kbd></dt><dd>Map, sound</dd></div>
+      </dl>
     </div>
 
-    <button id="prompt" type="button">
-      <span class="key">E</span>
+    <div id="banner" aria-live="polite"><p class="name"></p><p class="line"></p></div>
+    <div id="title-card" aria-hidden="true"><img src="/brand/aether-logo-white.svg" alt="" width="1688" height="379" /><p></p></div>
+
+    <button id="prompt" class="glass" type="button">
+      <kbd>E</kbd>
       <span class="text"><span class="title"></span><span class="sub"></span></span>
     </button>
 
-    <div id="joystick" aria-hidden="true"><div class="knob"></div></div>
-    <button id="attack-btn" type="button" aria-label="Swing sword">⚔</button>
-    <div id="tags"></div>
-    <div id="toast" role="status"></div>
-    <div id="dialogue"><p class="who"></p><p class="line"></p><p class="next"></p></div>
-    <div id="cinema"><div class="bar top"></div><div class="bar bottom"><p class="caption"></p></div></div>
+    <div id="spells" hidden><div class="slots glass"></div><div class="mana"><span></span></div></div>
+    <button id="travel" class="glass" type="button" hidden>On the way<span>Stop</span></button>
 
+    <div id="joystick" aria-hidden="true"><div class="knob"></div></div>
+    <div id="touch-actions">
+      <button id="attack-btn" type="button" aria-label="Swing sword"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 9 15M20 4h-4L7 13M20 4v4l-9 9M6 13l5 5M8 16l-4 4" /></svg></button>
+      <button id="jump-btn" type="button" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 5v14" /></svg></button>
+    </div>
+    <div id="toast" class="glass" role="status"></div>
+
+    <div id="dialogue" class="glass"><img class="face" alt="" /><div><p class="who"></p><p class="line"></p></div><p class="next"></p></div>
+
+    <div id="map" role="dialog" aria-modal="true" aria-label="Map of the island"></div>
     <div id="screen" aria-live="polite"></div>
+
+    <div id="cinema"><div class="bar top"></div><div class="bar bottom"><p class="who"></p><p class="caption"></p></div><button class="skip" type="button">Skip</button></div>
+    <div id="fade"></div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

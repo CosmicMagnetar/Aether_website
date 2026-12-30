@@ -45,11 +45,12 @@ function validate(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return 'Content must be an object'
   for (const k of ARRAYS) if (data[k] !== undefined && !Array.isArray(data[k])) return `"${k}" must be a list`
   for (const k of ARRAYS) for (const item of data[k] || []) if (!item || typeof item !== 'object') return `Every entry in "${k}" must be an object`
+  for (const k of ['site', 'contact', 'lounge', 'places', 'settings']) if (data[k] !== undefined && (typeof data[k] !== 'object' || data[k] === null || Array.isArray(data[k]))) return `"${k}" must be an object`
   if (JSON.stringify(data).length > 2_000_000) return 'Content is too large'
   return null
 }
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const IMAGE_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }
 
 function send(res, status, body, type = 'application/json') {
@@ -73,6 +74,21 @@ function authorized(req) {
   return given.length === want.length && crypto.timingSafeEqual(given, want)
 }
 
+/** Keep a copy of what is there now, then replace it in one step */
+async function store(data) {
+  await fs.mkdir(BACKUPS, { recursive: true })
+  await fs.copyFile(CONTENT, path.join(BACKUPS, `content-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)).catch(() => {})
+  const old = (await fs.readdir(BACKUPS)).filter((f) => BACKUP_NAME.test(f)).sort()
+  for (const f of old.slice(0, Math.max(0, old.length - 30))) await fs.unlink(path.join(BACKUPS, f))
+  const tmp = CONTENT + '.tmp'
+  await fs.writeFile(tmp, JSON.stringify(data, null, 2) + '\n')
+  await fs.rename(tmp, CONTENT)
+}
+const BACKUP_NAME = /^content-[0-9TZ-]+\.json$/
+
+// pictures, logo and fonts the panel shows; read-only and limited to these folders
+const STATIC = { '/images/': 'public/images', '/brand/': 'public/brand', '/uploads/': 'public/uploads', '/fonts/': 'node_modules/@fontsource-variable' }
+
 const server = http.createServer(async (req, res) => {
   try {
     // only answer requests made to this machine by this page (blocks DNS rebinding and other sites)
@@ -89,13 +105,7 @@ const server = http.createServer(async (req, res) => {
         const data = JSON.parse((await readBody(req, 2_500_000)).toString('utf8'))
         const problem = validate(data)
         if (problem) return send(res, 400, { error: problem })
-        await fs.mkdir(BACKUPS, { recursive: true })
-        await fs.copyFile(CONTENT, path.join(BACKUPS, `content-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)).catch(() => {})
-        const old = (await fs.readdir(BACKUPS)).sort()
-        for (const f of old.slice(0, Math.max(0, old.length - 30))) await fs.unlink(path.join(BACKUPS, f))
-        const tmp = CONTENT + '.tmp'
-        await fs.writeFile(tmp, JSON.stringify(data, null, 2) + '\n')
-        await fs.rename(tmp, CONTENT)
+        await store(data)
         return send(res, 200, { ok: true, savedAt: new Date().toISOString() })
       }
       return send(res, 405, { error: 'Method not allowed' })
@@ -113,10 +123,26 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { url: `/uploads/${file}` })
     }
 
-    if (url.pathname.startsWith('/uploads/') && req.method === 'GET') {
-      const file = path.join(UPLOADS, path.basename(url.pathname))
-      if (!existsSync(file)) return send(res, 404, { error: 'Not found' })
-      return send(res, 200, await fs.readFile(file), TYPES[path.extname(file)] || 'application/octet-stream')
+    if (url.pathname === '/api/backups' && req.method === 'GET') {
+      if (!authorized(req)) return send(res, 401, { error: 'Wrong or missing admin token' })
+      const files = existsSync(BACKUPS) ? (await fs.readdir(BACKUPS)).filter((f) => BACKUP_NAME.test(f)).sort().reverse() : []
+      return send(res, 200, await Promise.all(files.map(async (f) => { const st = await fs.stat(path.join(BACKUPS, f)); return { file: f, size: st.size } })))
+    }
+    if (url.pathname === '/api/restore' && req.method === 'POST') {
+      if (!authorized(req)) return send(res, 401, { error: 'Wrong or missing admin token' })
+      const { file } = JSON.parse((await readBody(req, 1000)).toString('utf8'))
+      if (!BACKUP_NAME.test(file || '') || !existsSync(path.join(BACKUPS, file))) return send(res, 404, { error: 'No such backup' })
+      const data = JSON.parse(await fs.readFile(path.join(BACKUPS, file), 'utf8')), problem = validate(data)
+      if (problem) return send(res, 400, { error: problem })
+      await store(data) // the current version is backed up first, so this can be undone too
+      return send(res, 200, { ok: true })
+    }
+
+    const mount = Object.keys(STATIC).find((m) => url.pathname.startsWith(m))
+    if (mount && req.method === 'GET') {
+      const base = path.join(ROOT, STATIC[mount]), file = path.normalize(path.join(base, decodeURIComponent(url.pathname.slice(mount.length)))), type = TYPES[path.extname(file)]
+      if (!file.startsWith(base + path.sep) || !type || !existsSync(file)) return send(res, 404, { error: 'Not found' })
+      return send(res, 200, await fs.readFile(file), type)
     }
 
     if (req.method === 'GET') {

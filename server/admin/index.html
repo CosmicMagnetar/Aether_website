@@ -5,39 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
   <title>AETHER admin</title>
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="admin.css" />
 </head>
 <body>
   <div id="login" class="login">
     <form id="login-form">
-      <h1>◆ AETHER admin</h1>
-      <p>Paste the admin token from <code>.env.local</code> (ADMIN_TOKEN) or <code>.admin-token</code> in the project folder.</p>
-      <input id="token" type="password" autocomplete="off" placeholder="Admin token" required />
-      <button type="submit">Unlock</button>
-      <p id="login-error" class="error"></p>
+      <img src="/brand/aether-logo-white.svg" alt="AETHER" width="1688" height="379" />
+      <h1>Island keeper</h1>
+      <label for="token">Admin token</label>
+      <input id="token" type="password" autocomplete="off" required />
+      <p class="note">It is in <code>.env.local</code> (ADMIN_TOKEN) or <code>.admin-token</code> in the project folder.</p>
+      <button type="submit" class="primary">Unlock</button>
+      <p id="login-error" class="error" role="alert"></p>
     </form>
   </div>
   <div id="app" hidden>
     <aside>
-      <h1>◆ AETHER</h1>
-      <nav id="nav"></nav>
+      <img class="logo" src="/brand/aether-logo-white.svg" alt="AETHER" width="1688" height="379" />
+      <nav id="nav" aria-label="Sections"></nav>
       <div class="side-foot">
-        <a href="http://localhost:5173/" target="_blank" rel="noopener">Open the island ↗</a>
-        <button id="logout" type="button" class="link">Lock</button>
+        <a href="http://localhost:5173/" target="_blank" rel="noopener">Open the island</a>
+        <button id="logout" type="button">Lock</button>
       </div>
     </aside>
     <main>
       <header>
-        <div><h2 id="title"></h2><p id="hint"></p></div>
+        <div><h1 id="title"></h1><p id="hint"></p></div>
         <div class="actions">
-          <input id="filter" type="search" placeholder="Filter…" />
-          <button id="add" type="button">+ Add</button>
-          <button id="save" type="button" class="primary">Save</button>
+          <input id="filter" type="search" placeholder="Search" aria-label="Search this list" />
+          <button id="add" type="button">Add</button>
         </div>
       </header>
-      <p id="status" class="status"></p>
       <div id="editor"></div>
     </main>
+    <div id="savebar" role="status"><p id="status"></p><button id="discard" type="button">Discard</button><button id="save" type="button" class="primary">Save</button></div>
   </div>
   <script type="module" src="admin.js"></script>
 </body>

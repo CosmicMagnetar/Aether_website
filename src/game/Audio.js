@@ -1,9 +1,10 @@
-// Background music and sound effects made with the Web Audio API, so there are
-// no audio files to download. A soft pad chord progression with twinkling notes,
-// plus small effects (swing, pickup, sword pull, talk). Muted until the visitor
-// clicks once (browsers require a gesture) and toggled with the speaker button or M.
-// To use your own soundtrack, put an mp3 in public/audio/theme.mp3 and set MUSIC_FILE.
-const MUSIC_FILE = null // e.g. '/audio/theme.mp3'
+// Music and sound. The soundtrack is an original waltz made for AETHER by
+// scripts/music.mjs (public/audio/theme.mp3); swap the file, or MUSIC_FILE, for your own.
+// Sound effects are synthesised here, so there is nothing else to download. Browsers
+// only allow sound after a click or key press. Toggle with the speaker button or L.
+const MUSIC_FILE = `${import.meta.env.BASE_URL}audio/theme.mp3`
+const LEVEL = 0.55
+const hz = (m) => 440 * Math.pow(2, (m - 69) / 12)
 
 export class Audio {
   constructor() {
@@ -11,19 +12,19 @@ export class Audio {
     this.ctx = null
     this.button = document.getElementById('sound-toggle')
     this.button?.addEventListener('click', (e) => { e.stopPropagation(); this.toggle() })
-    addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.target.closest?.('input,textarea')) this.toggle() })
+    addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.target.closest?.('input,textarea')) this.toggle() })
     const unlock = () => { if (this.enabled) this.start(); removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock) }
     addEventListener('pointerdown', unlock); addEventListener('keydown', unlock)
     this.render()
   }
 
-  render() { if (this.button) { this.button.textContent = this.enabled ? '♪' : '♪̸'; this.button.setAttribute('aria-label', this.enabled ? 'Mute sound' : 'Turn sound on'); this.button.classList.toggle('off', !this.enabled) } }
+  render() { if (this.button) { this.button.setAttribute('aria-label', this.enabled ? 'Mute sound' : 'Turn sound on'); this.button.classList.toggle('off', !this.enabled) } }
 
   toggle() {
     this.enabled = !this.enabled
     localStorage.setItem('aether-sound', this.enabled ? 'on' : 'off')
     if (this.enabled) this.start()
-    if (this.master) this.master.gain.setTargetAtTime(this.enabled ? 0.5 : 0, this.ctx.currentTime, 0.3)
+    if (this.master) this.master.gain.setTargetAtTime(this.enabled ? LEVEL : 0, this.ctx.currentTime, 0.3)
     if (this.audioEl) this.enabled ? this.audioEl.play() : this.audioEl.pause()
     this.render()
   }
@@ -32,46 +33,40 @@ export class Audio {
     if (this.ctx) { this.ctx.resume(); return }
     this.ctx = new AudioContext()
     this.master = this.ctx.createGain(); this.master.gain.value = 0; this.master.connect(this.ctx.destination)
-    this.master.gain.setTargetAtTime(0.5, this.ctx.currentTime, 1.5)
+    this.master.gain.setTargetAtTime(LEVEL, this.ctx.currentTime, 1.5)
     // shared reverb-ish delay
     const delay = this.ctx.createDelay(); delay.delayTime.value = 0.42
     const fb = this.ctx.createGain(); fb.gain.value = 0.38
     const wet = this.ctx.createGain(); wet.gain.value = 0.35
     delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(this.master)
     this.send = delay
-    if (MUSIC_FILE) {
-      this.audioEl = new window.Audio(MUSIC_FILE); this.audioEl.loop = true; this.audioEl.volume = 0.5
-      this.ctx.createMediaElementSource(this.audioEl).connect(this.master); this.audioEl.play()
-    } else this.music()
+    this.audioEl = new window.Audio(MUSIC_FILE); this.audioEl.loop = true
+    this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = this.musicVolume ?? 0.6
+    this.ctx.createMediaElementSource(this.audioEl).connect(this.musicGain); this.musicGain.connect(this.master)
+    this.audioEl.play().catch(() => {})
+    this.ambience()
   }
 
-  music() {
-    const ctx = this.ctx
-    const chords = [[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 66], [52, 55, 59, 62]] // Am7 Fmaj7 G(add) Em7
-    const scale = [69, 71, 72, 74, 76, 79, 81, 84]
-    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12)
-    let bar = 0
-    const playBar = () => {
-      if (!this.ctx) return
-      const now = ctx.currentTime + 0.05
-      const chord = chords[bar % chords.length]
-      for (const n of chord) { // soft pad
-        const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter()
-        o.type = 'sawtooth'; o.frequency.value = hz(n - 12); o.detune.value = (Math.random() - 0.5) * 12
-        f.type = 'lowpass'; f.frequency.value = 700
-        g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.035, now + 1.5); g.gain.linearRampToValueAtTime(0, now + 6.2)
-        o.connect(f); f.connect(g); g.connect(this.master); g.connect(this.send)
-        o.start(now); o.stop(now + 6.3)
-      }
-      for (let i = 0; i < 4; i++) { // twinkles
-        if (Math.random() < 0.35) continue
-        const t = now + i * 1.5 + Math.random() * 0.4
-        this.bell(hz(scale[Math.floor(Math.random() * scale.length)]), t, 0.05)
-      }
-      bar++
-      setTimeout(playBar, 6000)
-    }
-    playBar()
+  setMusicVolume(v) { this.musicVolume = v; this.musicGain?.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2) }
+
+  /** Soft wind that never quite repeats; louder in the frost and near the edge */
+  ambience() {
+    const ctx = this.ctx, len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0)
+    for (let i = 0, b = 0; i < len; i++) { b = (b + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = b * 3.5 * Math.min(1, i / 4000, (len - i) / 4000) }
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), lfo = ctx.createOscillator(), depth = ctx.createGain()
+    this.wind = ctx.createGain(); this.wind.gain.value = 0.05
+    src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 480; f.Q.value = 0.6
+    lfo.frequency.value = 0.07; depth.gain.value = 260; lfo.connect(depth); depth.connect(f.frequency); lfo.start()
+    src.connect(f); f.connect(this.wind); this.wind.connect(this.master); src.start()
+  }
+  setWind(v) { this.wind?.gain.setTargetAtTime(v, this.ctx.currentTime, 1.5) }
+
+  /** A pitched thump or swoop */
+  tone(from, to, dur, vol = 0.2, type = 'sine', delay = 0) {
+    const ctx = this.ctx, t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain()
+    o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur)
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05)
   }
 
   bell(freq, t = this.ctx.currentTime, vol = 0.08) {
@@ -91,16 +86,40 @@ export class Audio {
     g.gain.value = vol; src.connect(f); f.connect(g); g.connect(this.master); src.start()
   }
 
-  sfx(name) {
+  sfx(name, k = 1) {
     if (!this.ctx || !this.enabled) return
-    const t = this.ctx.currentTime
-    if (name === 'swing') this.noise(0.25, { freq: 600, sweep: 2400, q: 2, vol: 0.25 })
-    if (name === 'hit') this.noise(0.15, { freq: 300, q: 0.8, vol: 0.4, type: 'lowpass' })
-    if (name === 'break') { this.noise(0.4, { freq: 900, q: 0.5, vol: 0.4 }); this.noise(0.25, { freq: 200, vol: 0.4, type: 'lowpass' }) }
-    if (name === 'pickup') [76, 81, 88].forEach((m, i) => this.bell(440 * Math.pow(2, (m - 69) / 12), t + i * 0.08, 0.1))
-    if (name === 'talk') [72, 74].forEach((m, i) => this.bell(440 * Math.pow(2, (m - 69) / 12), t + i * 0.06, 0.05))
-    if (name === 'sword') { this.noise(1.5, { freq: 200, sweep: 3000, q: 3, vol: 0.2 }); [69, 73, 76, 81, 85].forEach((m, i) => this.bell(440 * Math.pow(2, (m - 69) / 12), t + 1.1 + i * 0.09, 0.12)) }
-    if (name === 'open') this.bell(660, t, 0.06)
-    if (name === 'jump') this.noise(0.12, { freq: 500, sweep: 600, vol: 0.12 })
+    const chime = (notes, gap = 0.08, vol = 0.1, delay = 0) => notes.forEach((m, i) => this.bell(hz(m), this.ctx.currentTime + delay + i * gap, vol))
+    const r = 0.9 + Math.random() * 0.2
+    switch (name) {
+      case 'step': return this.noise(0.07, { freq: 420 * r, q: 0.7, vol: 0.09 * k, type: 'lowpass' })
+      case 'stepWood': this.tone(190 * r, 120, 0.07, 0.07 * k, 'triangle'); return this.noise(0.04, { freq: 1400, vol: 0.05 * k })
+      case 'stepSnow': return this.noise(0.12, { freq: 2300 * r, q: 0.5, vol: 0.06 * k })
+      case 'swing': return this.noise(0.25, { freq: 600, sweep: 2400, q: 2, vol: 0.25 })
+      case 'hit': this.tone(190, 60, 0.16, 0.3); return this.noise(0.12, { freq: 900, q: 0.8, vol: 0.3 })
+      case 'break': this.noise(0.4, { freq: 900, q: 0.5, vol: 0.4 }); return this.noise(0.25, { freq: 200, vol: 0.4, type: 'lowpass' })
+      case 'bonk': this.tone(320, 110, 0.18, 0.28, 'triangle'); return this.noise(0.08, { freq: 500, vol: 0.2 })
+      case 'boom': this.tone(130, 32, 0.6, 0.5); return this.noise(0.7, { freq: 420, q: 0.4, vol: 0.45, type: 'lowpass' })
+      case 'splash': return this.noise(0.6, { freq: 1500, sweep: -900, q: 0.5, vol: 0.35 })
+      case 'jump': return this.tone(260, 480, 0.14, 0.07, 'triangle')
+      case 'land': this.tone(120, 50, 0.12, 0.22 * k); return this.noise(0.12, { freq: 300, vol: 0.2 * k, type: 'lowpass' })
+      case 'bounce': this.tone(180, 720, 0.28, 0.2, 'triangle'); return chime([79, 86], 0.06, 0.05)
+      case 'geyser': return this.noise(1.1, { freq: 500, sweep: 1500, q: 0.5, vol: 0.3 * k })
+      case 'ward': return chime([84, 91, 96], 0.05, 0.06)
+      case 'pickup': return chime([76, 81, 88], 0.08, 0.1)
+      case 'talk': return chime([72, 74], 0.06, 0.05)
+      case 'open': return chime([74, 81], 0.05, 0.05)
+      case 'close': return chime([81, 74], 0.05, 0.035)
+      case 'go': return chime([69, 76], 0.07, 0.05)
+      case 'land-name': return chime([57, 64, 69], 0.12, 0.05)
+      case 'fizzle': return this.noise(0.2, { freq: 1800, sweep: -1200, q: 3, vol: 0.12 })
+      case 'spell-ember': this.noise(0.4, { freq: 300, sweep: 1600, q: 0.8, vol: 0.3 }); return this.tone(180, 420, 0.25, 0.1, 'sawtooth')
+      case 'spell-gale': return this.noise(0.9, { freq: 300, sweep: 1900, q: 1.4, vol: 0.4 })
+      case 'spell-bloom': return chime([69, 74, 78, 81, 86, 90], 0.07, 0.07)
+      case 'spell-feather': this.noise(0.6, { freq: 900, sweep: 1700, q: 1, vol: 0.18 }); return chime([81, 88, 93], 0.1, 0.05)
+      case 'sword': this.noise(2.2, { freq: 200, sweep: 3000, q: 3, vol: 0.18 }); return chime([57, 64, 69, 73, 76], 0.38, 0.07)
+      case 'shine': this.tone(90, 45, 0.9, 0.3); return chime([69, 73, 76, 81, 85, 88, 93], 0.06, 0.1)
+      case 'portal': this.noise(1.9, { freq: 160, sweep: 900, q: 2, vol: 0.28 }); return chime([52, 59, 64, 71], 0.22, 0.07)
+      case 'firework': this.tone(150, 50, 0.3, 0.12); return this.noise(0.5, { freq: 2400, sweep: -1600, q: 0.6, vol: 0.12 })
+    }
   }
 }

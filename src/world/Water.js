@@ -4,8 +4,6 @@ import { RIVER } from './layout.js'
 import { islandEdgeRadius, groundHeight } from './terrainData.js'
 import { config } from '../game/config.js'
 
-const fogVert = THREE.ShaderChunk.fog_pars_vertex
-const fogFrag = THREE.ShaderChunk.fog_pars_fragment
 
 export function createWater() {
   const group = new THREE.Group()
@@ -20,7 +18,7 @@ export function createWater() {
     uniforms, fog: true, transparent: true,
     vertexShader: `
       varying vec3 vWorld;
-      ${fogVert}
+      #include <fog_pars_vertex>
       void main() {
         vec4 world = modelMatrix * vec4(position, 1.0);
         vWorld = world.xyz;
@@ -32,7 +30,7 @@ export function createWater() {
       uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam;
       uniform float uCenter; uniform float uHalf;
       varying vec3 vWorld;
-      ${fogFrag}
+      #include <fog_pars_fragment>
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -40,16 +38,21 @@ export function createWater() {
         float r = length(vWorld.xz);
         float a = atan(vWorld.z, vWorld.x);
         float edge = abs(r - uCenter) / uHalf;              // 0 middle, 1 bank
-        vec2 flow = vec2(a * 30.0 + uTime * 0.6, r * 1.2);   // water flows around the ring
+        vec2 flow = vec2(a * 24.0 + uTime * 0.5, r * 1.1);   // the river runs around the tree
         float n = noise(flow * vec2(0.6, 1.0)) * 0.6 + noise(flow * 2.3 + uTime * 0.3) * 0.4;
-        vec3 col = mix(uDeep, uShallow, smoothstep(0.1, 1.0, edge) * 0.7 + n * 0.3);
-        // cartoon highlight streaks
-        float streak = smoothstep(0.72, 0.78, noise(vec2(a * 55.0 + uTime * 1.2, r * 2.5)));
-        col += streak * 0.18;
-        // foam along both banks
-        float foam = smoothstep(0.82, 1.0, edge + (n - 0.5) * 0.25) * 0.7;
-        col = mix(col, uFoam, foam);
-        gl_FragColor = vec4(col * 0.95, 0.92);
+        vec3 col = mix(uDeep, uShallow, smoothstep(0.15, 1.0, edge) * 0.75 + n * 0.25);
+        // caustic web, brighter towards the shallows
+        float c1 = abs(noise(vWorld.xz * 1.3 + uTime * 0.35) - 0.5), c2 = abs(noise(vWorld.xz * 1.5 - uTime * 0.28 + 9.0) - 0.5);
+        col += vec3(0.5, 0.85, 1.0) * smoothstep(0.075, 0.0, min(c1, c2)) * (0.1 + 0.3 * edge);
+        // sky reflected at a glancing angle, with moving glints
+        vec3 v = normalize(cameraPosition - vWorld);
+        col = mix(col, uFogHigh.rgb * 1.15, pow(1.0 - v.y, 3.0) * 0.6);
+        col += vec3(1.0, 0.92, 0.8) * smoothstep(0.83, 0.87, noise(vec2(a * 60.0 + uTime * 1.2, r * 3.0))) * 0.5;
+        // foam lapping the banks in two bands
+        float lap = edge + (n - 0.5) * 0.22 + sin(uTime * 0.8 + a * 12.0) * 0.025;
+        float foam = smoothstep(0.86, 0.96, lap) + smoothstep(0.7, 0.73, lap) * smoothstep(0.78, 0.75, lap) * 0.7;
+        col = mix(col, uFoam, clamp(foam, 0.0, 1.0) * 0.8);
+        gl_FragColor = vec4(col, 0.9);
         #include <fog_fragment>
       }`,
   })
@@ -63,12 +66,12 @@ export function createWater() {
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uColor: { value: new THREE.Color(config.water.shallow) } }]),
     vertexShader: `varying vec2 vUv;
-      ${fogVert}
+      #include <fog_pars_vertex>
       void main(){ vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
-      ${fogFrag}
+      #include <fog_pars_fragment>
       void main(){
         float s = fract(vUv.y * 3.0 + uTime * 1.4 + sin(vUv.x * 18.0) * 0.08);
         float stripes = smoothstep(0.0, 0.2, s) * smoothstep(0.7, 0.35, s);
@@ -79,7 +82,6 @@ export function createWater() {
       }`,
   })
   const falls = []
-  const poolMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(config.water.shallow).multiplyScalar(1.1) })
   for (const angle of [Math.PI * 0.62, Math.PI * 0.08, Math.PI * 1.28, Math.PI * 1.78]) {
     const dx = Math.cos(angle), dz = Math.sin(angle)
     const edge = islandEdgeRadius(dx * 50, dz * 50) + 0.2
@@ -92,11 +94,6 @@ export function createWater() {
     for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + 13) / 26; p.setZ(i, Math.pow(t, 3) * 1.2) }
     group.add(fall)
     falls.push(fall)
-    // a little pool + stream on top feeding the fall
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.6, 10), poolMat)
-    pool.rotation.x = -Math.PI / 2
-    pool.position.set(dx * (edge - 1.6), y + 0.25, dz * (edge - 1.6))
-    group.add(pool)
   }
 
   return {
